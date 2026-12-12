@@ -1,0 +1,49 @@
+-- 1. Генерация 10 000 строк (запускать в тестовой базе service_center_perf)
+INSERT INTO repairs (device_id, technician_id, status, issue_summary, labor_cost, opened_at, completed_at)
+SELECT
+    1 + (g % 8),
+    1 + (g % 4),
+    CASE (g % 5)
+        WHEN 0 THEN 'new'
+        WHEN 1 THEN 'diagnosing'
+        WHEN 2 THEN 'in_progress'
+        WHEN 3 THEN 'completed'
+        ELSE 'cancelled'
+    END,
+    'Нагрузочная заявка #' || g,
+    (500 + (g % 40) * 100)::numeric(10, 2),
+    TIMESTAMP '2026-01-01 09:00:00' + ((g % 300) || ' days')::interval,
+    CASE WHEN (g % 5) = 3
+         THEN TIMESTAMP '2026-01-01 15:00:00' + ((g % 300) || ' days')::interval
+         ELSE NULL
+    END
+FROM generate_series(1, 10000) AS g;
+
+-- 2. Обновление статистики и план ДО создания индексов
+ANALYZE repairs;
+ANALYZE devices;
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT repair_id, device_id, opened_at, labor_cost
+FROM repairs
+WHERE status = 'completed'
+  AND opened_at >= TIMESTAMP '2026-06-01 00:00:00'
+ORDER BY opened_at DESC;
+
+-- 3. Создание индексов
+CREATE INDEX IF NOT EXISTS idx_repairs_status_opened_at
+    ON repairs (status, opened_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_devices_client_id
+    ON devices (client_id);
+
+-- 4. Обновление статистики и план ПОСЛЕ создания индексов
+ANALYZE repairs;
+ANALYZE devices;
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT repair_id, device_id, opened_at, labor_cost
+FROM repairs
+WHERE status = 'completed'
+  AND opened_at >= TIMESTAMP '2026-06-01 00:00:00'
+ORDER BY opened_at DESC;

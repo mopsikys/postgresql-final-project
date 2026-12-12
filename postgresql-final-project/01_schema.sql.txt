@@ -1,0 +1,62 @@
+DROP TABLE IF EXISTS payments CASCADE;
+DROP TABLE IF EXISTS repair_parts CASCADE;
+DROP TABLE IF EXISTS repairs CASCADE;
+DROP TABLE IF EXISTS devices CASCADE;
+DROP TABLE IF EXISTS technicians CASCADE;
+DROP TABLE IF EXISTS clients CASCADE;
+
+CREATE TABLE clients (
+    client_id     integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    full_name     varchar(120) NOT NULL,
+    phone         varchar(30)  NOT NULL UNIQUE,
+    email         varchar(120) UNIQUE,
+    created_at    timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE technicians (
+    technician_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    full_name     varchar(120) NOT NULL,
+    specialization varchar(80) NOT NULL,
+    hourly_rate   numeric(10, 2) NOT NULL CHECK (hourly_rate >= 0),
+    is_active     boolean      NOT NULL DEFAULT true
+);
+
+CREATE TABLE devices (
+    device_id     integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    client_id     integer      NOT NULL REFERENCES clients(client_id) ON DELETE RESTRICT,
+    device_type   varchar(50)  NOT NULL,
+    brand         varchar(60)  NOT NULL,
+    model         varchar(80)  NOT NULL,
+    serial_number varchar(80)  NOT NULL UNIQUE,
+    release_year  integer      CHECK (release_year BETWEEN 1990 AND 2030)
+);
+
+CREATE TABLE repairs (
+    repair_id     integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    device_id     integer      NOT NULL REFERENCES devices(device_id) ON DELETE RESTRICT,
+    technician_id integer      REFERENCES technicians(technician_id) ON DELETE SET NULL,
+    status        varchar(25)  NOT NULL DEFAULT 'new'
+                  CHECK (status IN ('new', 'diagnosing', 'in_progress', 'completed', 'cancelled')),
+    issue_summary text         NOT NULL,
+    labor_cost    numeric(10, 2) NOT NULL DEFAULT 0.00 CHECK (labor_cost >= 0),
+    opened_at     timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at  timestamp    NULL,
+    CHECK (completed_at IS NULL OR completed_at >= opened_at)
+);
+
+CREATE TABLE repair_parts (
+    repair_id     integer      NOT NULL REFERENCES repairs(repair_id) ON DELETE CASCADE,
+    part_code     varchar(40)  NOT NULL,
+    part_name     varchar(120) NOT NULL,
+    quantity      integer      NOT NULL CHECK (quantity > 0),
+    unit_price    numeric(10, 2) NOT NULL CHECK (unit_price >= 0),
+    PRIMARY KEY (repair_id, part_code)
+);
+
+CREATE TABLE payments (
+    payment_id    integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    repair_id     integer      NOT NULL UNIQUE REFERENCES repairs(repair_id) ON DELETE RESTRICT,
+    amount        numeric(10, 2) NOT NULL CHECK (amount > 0),
+    method        varchar(20)  NOT NULL CHECK (method IN ('cash', 'card', 'transfer')),
+    paid_at       timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

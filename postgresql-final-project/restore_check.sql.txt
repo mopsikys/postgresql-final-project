@@ -1,0 +1,7 @@
+SELECT
+    (SELECT count(*) FROM clients) AS clients_cnt,
+    (SELECT count(*) FROM technicians) AS technicians_cnt,
+    (SELECT count(*) FROM devices) AS devices_cnt,
+    (SELECT count(*) FROM repairs) AS repairs_cnt,
+    (SELECT count(*) FROM repair_parts) AS repair_parts_cnt,
+    (SELECT count(*) FROM payments) AS payments_cnt;

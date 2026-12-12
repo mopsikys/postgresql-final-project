@@ -1,0 +1,134 @@
+-- 1. WHERE, BETWEEN, ORDER BY, LIMIT: ТОП-5 завершённых ремонтов по стоимости работ в диапазоне 2000..4500
+SELECT
+    repair_id,
+    device_id,
+    status,
+    labor_cost,
+    opened_at
+FROM repairs
+WHERE status = 'completed'
+  AND labor_cost BETWEEN 2000.00 AND 4500.00
+ORDER BY labor_cost DESC, opened_at ASC
+LIMIT 5;
+
+-- 2. LIKE/ILIKE, IN, DISTINCT: уникальные модели устройств по части названия и списку типов
+SELECT DISTINCT
+    brand,
+    model,
+    device_type
+FROM devices
+WHERE model ILIKE '%book%'
+   OR (device_type IN ('Ноутбук', 'Планшет') AND brand IN ('Lenovo', 'Apple'));
+
+-- 3. IS NULL / IS NOT NULL, CASE: статус завершения ремонта и наличие даты закрытия
+SELECT
+    repair_id,
+    status,
+    completed_at,
+    CASE
+        WHEN completed_at IS NULL THEN 'Не закрыта'
+        ELSE 'Закрыта'
+    END AS completion_state
+FROM repairs
+ORDER BY repair_id;
+
+-- 4. INNER JOIN (4 таблицы): выполненные ремонты с клиентом, устройством и запчастями
+SELECT
+    r.repair_id,
+    c.full_name AS client_name,
+    d.brand || ' ' || d.model AS device_name,
+    rp.part_name,
+    rp.quantity,
+    rp.unit_price
+FROM repairs r
+INNER JOIN devices d ON r.device_id = d.device_id
+INNER JOIN clients c ON d.client_id = c.client_id
+INNER JOIN repair_parts rp ON r.repair_id = rp.repair_id
+WHERE r.status = 'completed'
+ORDER BY r.repair_id, rp.part_code;
+
+-- 5. LEFT JOIN: клиенты, у которых пока нет ни одного обращения/ремонта
+SELECT
+    c.client_id,
+    c.full_name,
+    c.phone,
+    r.repair_id
+FROM clients c
+LEFT JOIN devices d ON c.client_id = d.client_id
+LEFT JOIN repairs r ON d.device_id = r.device_id
+WHERE r.repair_id IS NULL
+ORDER BY c.client_id;
+
+-- 6. GROUP BY, COUNT, SUM, AVG: статистика ремонтов по мастерам (без двойного подсчёта запчастей)
+WITH parts_per_repair AS (
+    SELECT
+        repair_id,
+        SUM(quantity * unit_price) AS parts_total
+    FROM repair_parts
+    GROUP BY repair_id
+)
+SELECT
+    t.technician_id,
+    t.full_name AS technician_name,
+    COUNT(r.repair_id) AS repairs_count,
+    COALESCE(SUM(r.labor_cost + COALESCE(p.parts_total, 0)), 0) AS total_revenue,
+    ROUND(COALESCE(AVG(r.labor_cost + COALESCE(p.parts_total, 0)), 0), 2) AS avg_repair_value
+FROM technicians t
+LEFT JOIN repairs r ON t.technician_id = r.technician_id
+LEFT JOIN parts_per_repair p ON r.repair_id = p.repair_id
+GROUP BY t.technician_id, t.full_name
+ORDER BY total_revenue DESC, t.technician_id;
+
+-- 7. GROUP BY, HAVING: клиенты с 2 и более заявками на ремонт
+SELECT
+    c.client_id,
+    c.full_name,
+    COUNT(r.repair_id) AS repairs_count
+FROM clients c
+JOIN devices d ON c.client_id = d.client_id
+JOIN repairs r ON d.device_id = r.device_id
+GROUP BY c.client_id, c.full_name
+HAVING COUNT(r.repair_id) >= 2
+ORDER BY repairs_count DESC, c.client_id;
+
+-- 8. Подзапрос: ремонты со стоимостью работ выше средней по всем заявкам
+SELECT
+    repair_id,
+    device_id,
+    status,
+    labor_cost
+FROM repairs
+WHERE labor_cost > (
+    SELECT AVG(labor_cost)
+    FROM repairs
+)
+ORDER BY labor_cost DESC;
+
+-- 9. CTE (WITH): выручка по типам устройств и выбор лидирующих типов
+WITH device_revenue AS (
+    SELECT
+        d.device_type,
+        SUM(pay.amount) AS paid_total
+    FROM payments pay
+    JOIN repairs r ON pay.repair_id = r.repair_id
+    JOIN devices d ON r.device_id = d.device_id
+    GROUP BY d.device_type
+)
+SELECT
+    device_type,
+    paid_total
+FROM device_revenue
+WHERE paid_total >= 10000.00
+ORDER BY paid_total DESC;
+
+-- 10. Оконная функция ROW_NUMBER() OVER (PARTITION BY ...): рейтинг ремонтов по стоимости работ внутри статуса
+SELECT
+    repair_id,
+    status,
+    labor_cost,
+    ROW_NUMBER() OVER (
+        PARTITION BY status
+        ORDER BY labor_cost DESC, repair_id ASC
+    ) AS rank_in_status
+FROM repairs
+ORDER BY status, rank_in_status;

@@ -1,0 +1,44 @@
+-- 1. Проверка состояния заявки №13 до транзакции
+SELECT repair_id, status, labor_cost, completed_at
+FROM repairs
+WHERE repair_id = 13;
+
+-- 2. Транзакция с ROLLBACK 
+BEGIN;
+UPDATE repairs
+SET status = 'in_progress',
+    labor_cost = 1900.00
+WHERE repair_id = 13;
+
+SELECT repair_id, status, labor_cost
+FROM repairs
+WHERE repair_id = 13;
+ROLLBACK;
+
+-- 3. Проверка после ROLLBACK (вернулись значения new и 0.00)
+SELECT repair_id, status, labor_cost
+FROM repairs
+WHERE repair_id = 13;
+
+-- 4. Транзакция с COMMIT
+BEGIN;
+UPDATE repairs
+SET status = 'in_progress',
+    labor_cost = 1900.00
+WHERE repair_id = 13;
+COMMIT;
+
+-- 5. Проверка после COMMIT
+SELECT repair_id, status, labor_cost
+FROM repairs
+WHERE repair_id = 13;
+
+-- 6. Проверка ограничений:
+
+-- Ошибка CHECK (отрицательная цена детали):
+-- INSERT INTO repair_parts (repair_id, part_code, part_name, quantity, unit_price)
+-- VALUES (1, 'PRT-ERR-01', 'Тестовая деталь', 1, -100.00);
+
+-- Ошибка FOREIGN KEY (несуществующий device_id = 999999):
+-- INSERT INTO repairs (device_id, technician_id, status, issue_summary, labor_cost)
+-- VALUES (999999, 1, 'new', 'Несуществующее устройство', 500.00);
